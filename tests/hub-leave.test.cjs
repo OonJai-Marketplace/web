@@ -1,14 +1,55 @@
-const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
-(async()=>{
- const values={code:'OJ-TEST',name:'Example employee',kind:'unpaid',from:'2026-11-23',to:'2026-11-24',reason:'Requested absence',timeOff:'2 days',coverage:'yes',enoughTime:'no',employeeDate:''};
- const fields=Object.fromEntries(Object.entries(values).map(([k,value])=>[k,{value,disabled:false}]));fields.namedItem=k=>fields[k];fields[Symbol.iterator]=function*(){for(const k of Object.keys(values))yield fields[k]};
- let resets=0,resolveFetch,requests=[];const result={},days={},form={elements:fields,reset(){resets++;}};
- const ctx={document:{querySelector:s=>({'#leave':form,'#result':result,'#days':days})[s]},window:{addEventListener(){}},tr:k=>k,crypto:{randomUUID:()=> 'same-request'},fetch:(url,init)=>{requests.push({url,payload:JSON.parse(init.body)});return new Promise(r=>resolveFetch=r);}};
- vm.createContext(ctx);vm.runInContext(fs.readFileSync('hub/leave.js','utf8'),ctx);
- fields.from.value='2026-11-29';fields.to.value='2026-12-02';fields.to.onchange();
- assert.equal(days.textContent,'4');assert.equal(requests.length,0);
- const first=form.onsubmit({preventDefault(){}});await form.onsubmit({preventDefault(){}});assert.equal(requests.length,1);assert(requests[0].url.endsWith('/hub_submit_leave_form'));assert.equal(requests[0].payload.p_kind,'unpaid');assert.equal(requests[0].payload.p_details.coverage459,'yes');assert(!JSON.stringify(requests[0].payload).includes('<html'));assert(Object.values(fields).filter(x=>x&&typeof x==='object').every(x=>x.disabled));
- resolveFetch({ok:false});await first;assert.equal(resets,0);assert.equal(result.textContent,'error');assert.equal(fields.reason.value,'Requested absence');
- const retry=form.onsubmit({preventDefault(){}});assert.equal(requests[1].payload.p_key,requests[0].payload.p_key);resolveFetch({ok:true,text:async()=>''});await retry;assert.equal(resets,1);assert.equal(result.textContent,'sent');
- console.log('PASS: Hub sends only form fields, prevents duplicate requests, preserves failed input and retries the same request ID');
-})().catch(e=>{console.error(e);process.exitCode=1});
+const assert=require('node:assert/strict');
+const {test}=require('node:test');
+const {chromium}=require('playwright');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const http=require('node:http');
+
+test('shared phone clears HR data and retries an unconfirmed leave with the original key',async t=>{
+  const server=http.createServer(async(req,res)=>{
+    const file=path.join(__dirname,'../hub',new URL(req.url,'http://localhost').pathname);
+    try{
+      const body=await fs.readFile(file);
+      res.setHeader('Content-Type',file.endsWith('.js')?'text/javascript':file.endsWith('.css')?'text/css':'text/html');
+      res.end(body);
+    }catch{res.writeHead(404);res.end()}
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>server.close());
+  const browser=await chromium.launch(process.env.BROWSER_EXECUTABLE?{executablePath:process.env.BROWSER_EXECUTABLE}:{});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:390,height:844}});
+  let attempts=[],signed=false;
+  const employee={id:'fixture',name:'Example Employee',code:'QA-1',position:'Kitchen',today:'2026-11-27'};
+  await page.route('**/functions/v1/employee-hr',async route=>{
+    const {action,data}=route.request().postDataJSON();
+    let response;
+    if(action==='login'){signed=true;response={token:'fixture-session',employee}}
+    else if(action==='logout'){signed=false;response={signedOut:true}}
+    else{
+      assert(signed);assert.equal(route.request().headers().authorization,'Bearer fixture-session');
+      if(action==='dashboard'||action==='me')response=employee;
+      else if(action==='leave')response={balances:{vacation:3}};
+      else if(action==='submit'){
+        attempts.push(data);if(attempts.length===1)return route.abort();response={receipt:data.key};
+      }else throw Error('Unexpected request '+action);
+    }
+    await route.fulfill({json:response});
+  });
+  await page.goto('http://127.0.0.1:'+server.address().port+'/hr.html');
+  await page.locator('[name=email]').fill('fixture@example.test');await page.locator('[name=password]').fill('local fixture password');
+  await page.getByRole('button',{name:'Sign In',exact:true}).click();
+  await page.getByRole('button',{name:'Leave Request',exact:true}).click();
+  assert.equal(await page.locator('[name=code]').inputValue(),'QA-1');
+  await page.locator('[name=from]').fill('2026-11-29');await page.locator('[name=to]').fill('2026-12-02');
+  assert.equal(await page.locator('#days').textContent(),'4');
+  await page.locator('[name=reason]').fill('Family visit');await page.locator('[name=coverage]').selectOption('yes');await page.locator('[name=enoughTime]').selectOption('yes');
+  await page.locator('#leave .primary').click();await page.getByText(/Could not confirm/).waitFor();
+  assert.equal(await page.locator('[name=reason]').inputValue(),'Family visit');
+  await page.locator('#leave .primary').dblclick();await page.getByText('Submitted for HR review.').waitFor();
+  assert.equal(attempts.length,2);assert.deepEqual(attempts[1],attempts[0]);
+  assert.deepEqual(Object.keys(attempts[0]).sort(),['details','from','key','kind','reason','to']);
+  await page.locator('#switch').click();await page.locator('[name=email]').waitFor();
+  assert.equal(await page.locator('[name=email]').inputValue(),'');
+  assert(!signed);assert(!(await page.locator('body').innerText()).includes(employee.name));
+});

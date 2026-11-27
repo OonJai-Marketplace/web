@@ -1,8 +1,8 @@
-const CACHE = 'oon-jai-hub-shell-leave503';
+const CACHE = 'oon-jai-hub-shell-hr2';
 const ROOT = new URL('./', self.location.href).href;
 const FILES = [
-  './', 'gateway.css?v=leave459','lang.js?v=leave503','leave.html','leave.js?v=leave503', 'hub-app.js?v=3', 'app.webmanifest',
-  'home.css?v=3', ...['wide-restaurant','wide-wellness','wide-accounting','wide','phone','wide-scene','phone-scene','restaurant','wellness','accounting'].map(name=>'art/'+name+'.webp'),
+  './', 'gateway.css?v=leave459','lang.js?v=hr2','leave.html','hr.html','hr.css','hr.js', 'hub-app.js?v=3', 'app.webmanifest',
+  'home.css?v=4', ...['wide-restaurant','wide-wellness','wide-accounting','wide','phone','wide-scene','phone-scene','restaurant','wellness','accounting'].map(name=>'art/'+name+'.webp'),
   'hub-192.png', 'hub-512.png', '../assets/images/logo-png-favicon.3dff595a20.png'
 ].map(path => new URL(path, ROOT).href);
 

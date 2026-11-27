@@ -28,7 +28,7 @@ public class WorkspaceActivity extends Activity {
         else if ("accounting".equals(area)) { title="Accounting"; start="phone.html"; }
         else if ("restaurant".equals(area)) { title="Restaurant"; start="index.html"; }
         else if ("wellness".equals(area)) { title="Wellness"; start="index.html"; }
-        else if ("hr".equals(area)) { boolean lao=getSharedPreferences("hub",MODE_PRIVATE).getBoolean("lao","lo".equals(Locale.getDefault().getLanguage())); title=lao?"ຂໍລາພັກ":"Request leave"; start="leave.html?lang="+(lao?"lo":"en"); }
+        else if ("hr".equals(area)) { boolean lao=getSharedPreferences("hub",MODE_PRIVATE).getBoolean("lao","lo".equals(Locale.getDefault().getLanguage())); title="HR"; start="hr.html?lang="+(lao?"lo":"en"); }
         else if ("customer".equals(area)) { title="Customer Website"; start="public-restaurant/index.html"; }
         else { finish(); return; }
         host = area + ".oonjai.invalid";
@@ -80,7 +80,7 @@ public class WorkspaceActivity extends Activity {
                     }
                     String destination = null;
                     if ("/".equals(path)) destination="customer";
-                    else if ("/leave.html".equals(path)) destination="hr";
+                    else if ("/hr.html".equals(path) || "/leave.html".equals(path)) destination="hr";
                     else if ("/Accounting/".equals(path)) destination="accounting";
                     else if ("/Wellness/".equals(path)) destination="wellness";
                     else if ("/Restaurant-Back-Office/".equals(path)) destination="restaurant";
