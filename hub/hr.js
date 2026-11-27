@@ -13,7 +13,7 @@ function clear(){
  clearTimeout(expiryTimer);sessionToken='';generation++;view.querySelectorAll('form').forEach(f=>f.reset());view.replaceChildren();notice.replaceChildren();
  employee=null;pending=false;requestKey='';month='';page='';$('#account').hidden=$('#home').hidden=true;
 }
-function resetView(name){generation++;view.replaceChildren();notice.replaceChildren();page=name;$('#account').hidden=!employee;$('#home').hidden=!employee||name==='dashboard'}
+function resetView(name){generation++;view.replaceChildren();notice.replaceChildren();page=name;$('#account').hidden=!saved()||saved().startsWith('retired:');$('#home').hidden=!employee||name==='dashboard'}
 async function call(op,token,params={}){
  const response=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',
    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:op,...params})});
@@ -58,7 +58,7 @@ function mark(row){
 function dashboard(data){
  employee=data;sessionToken=saved();clearTimeout(expiryTimer);
  const remaining=Date.parse(data.expiresAt)-Date.now();
- if(Number.isFinite(remaining))expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},Math.max(1000,remaining+100));
+ if(remaining>0)expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},remaining+100);
  $('#account').hidden=false;element('h2',data.name);
  pairs([['code',data.code],['position',data.position],['today',date(data.today)],['attendanceStatus',mark(data.attendance)]]);
  const buttons=element('div','');buttons.className='hr-actions';
