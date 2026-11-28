@@ -42,7 +42,7 @@ p.write_text(s.replace(marker,"if(location.hostname==='accounting.oonjai.invalid
 
 hub=Path(__file__).resolve().parents[2]/'hub'
 stage(hub,'hub',['index.html','home.css','gateway.css','lang.js','hub-app.js','art/*.webp','hub-192.png','app.webmanifest'])
-stage(hub,'hr',['hr.html','hr.js','hr.css','leave.html','hub-192.png','gateway.css','lang.js'])
+stage(hub,'hr',['hr.html','hr.js','hr-clock.js','hr.css','leave.html','hub-192.png','gateway.css','lang.js'])
 stage(args.restaurant,'restaurant',['index.html','manifest.webmanifest','pos/**/*','back-office/**/*','kitchen/**/*','public-restaurant/**/*','assets/**/*','scripts/**/*','styles/**/*','vendor/**/*'])
 stage(args.restaurant,'customer',['public-restaurant/**/*','assets/app-icons/*','styles/promotions146.css','scripts/supabase-config.js','scripts/public-menu-rules131.js','scripts/promotion-kit146.js','vendor/**/*'])
 stage(args.wellness,'wellness',['*.html','*.js','*.css','*.webmanifest','version.json','vendor/**/*','assets/**/*'])
