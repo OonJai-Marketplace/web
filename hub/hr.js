@@ -10,10 +10,10 @@ function action(k,fn,parent=view){const b=label(element('button','',parent),k);b
 function template(id){view.append($(id).content.cloneNode(true));translate()}
 function saved(){return localStorage.getItem(key)||''}
 function clear(){
- clearTimeout(expiryTimer);sessionToken='';generation++;view.querySelectorAll('form').forEach(f=>f.reset());view.replaceChildren();notice.replaceChildren();
+ stopClock();clearTimeout(expiryTimer);sessionToken='';generation++;view.querySelectorAll('form').forEach(f=>f.reset());view.replaceChildren();notice.replaceChildren();
  employee=null;pending=false;requestKey='';month='';page='';$('#account').hidden=$('#home').hidden=true;
 }
-function resetView(name){generation++;view.replaceChildren();notice.replaceChildren();page=name;$('#account').hidden=!saved()||saved().startsWith('retired:');$('#home').hidden=!employee||name==='dashboard'}
+function resetView(name){stopClock();generation++;view.replaceChildren();notice.replaceChildren();page=name;$('#account').hidden=!saved()||saved().startsWith('retired:');$('#home').hidden=!employee||name==='dashboard'}
 async function call(op,token,params={}){
  const response=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',
    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:op,...params})});
@@ -24,7 +24,7 @@ async function call(op,token,params={}){
 function failure(e){return e instanceof TypeError?'Connection failed. Check your internet connection and retry.':e.message}
 function retry(e,fn){notice.textContent=failure(e)+' ';action('retry',fn,notice)}
 function login(message=''){
- clear();page='login';template('#login');notice.textContent=message;
+ clearReceipt();clear();page='login';template('#login');notice.textContent=message;
  const form=view.querySelector('form'),f=form.elements;
  form.querySelector('[data-show]').onclick=e=>{const reveal=f.password.type==='password';f.password.type=reveal?'text':'password';label(e.currentTarget,reveal?'hide':'show')};
  form.onsubmit=async e=>{
@@ -39,7 +39,7 @@ function login(message=''){
  };
 }
 async function logout(){
- const old=saved();clear();if(!old)return login();
+ const old=saved();clearReceipt();clear();if(!old)return login();
  const token=old.replace(/^retired:/,'');const retired='retired:'+token;
  localStorage.setItem(key,retired);notice.textContent=tr('loading');
  try{await call('logout',token);if(saved()===retired){localStorage.removeItem(key);login()}}
@@ -57,14 +57,19 @@ function mark(row){
 }
 function dashboard(data){
  employee=data;sessionToken=saved();clearTimeout(expiryTimer);
- const remaining=Date.parse(data.expiresAt)-Date.now();
- if(remaining>0)expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},remaining+100);
+ const remaining=Date.parse(data.expiresAt)-Date.parse(data.serverNow);
+ if(remaining>0&&remaining<2147483500)expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},remaining+100);
  $('#account').hidden=false;element('h2',data.name);
- pairs([['code',data.code],['position',data.position],['today',date(data.today)],['attendanceStatus',mark(data.attendance)]]);
+ pairs([['code',data.code],['position',data.position],['today',date(data.today)],['attendanceStatus',clockStatus(data.clock)]]);
+ if(data.clock?.incompleteDate)element('p',tr('incomplete')+' · '+date(data.clock.incompleteDate));
  const buttons=element('div','');buttons.className='hr-actions';
- for(const k of ['clockIn','clockOut'])action(k,null,buttons).disabled=true;
+ const receipt=readReceipt(data.id);
+ if(receipt)action('checkSubmission',()=>recoverClock(receipt),buttons);
+ const status=data.clock?.status;
+ action('clockIn',()=>clockStart('clock-in'),buttons).disabled=!!receipt||!['Not yet clocked in','Incomplete attendance'].includes(status);
+ action('clockOut',()=>clockStart('clock-out'),buttons).disabled=!!receipt||status!=='Currently clocked in';
  for(const [k,op] of [['requestLeave','leave'],['attendance','attendance'],['leaveHistory','leaveHistory']])action(k,()=>openPage(op),buttons);
- label(element('p',''),'phase3');
+ if(data.attendance)element('p',tr('manualMark')+' · '+mark(data.attendance));
 }
 function balances(data){
  const box=element('details','');box.open=true;label(element('summary','',box),'balances');
@@ -82,8 +87,12 @@ function historyPage(data){
 function attendancePage(rows){
  label(element('h2',''),'attendance');const l=element('label','');label(element('span','',l),'month');
  const input=element('input','',l);input.type='month';input.value=month;input.onchange=()=>{if(input.value){month=input.value;openPage('attendance')}};
- label(element('p',''),'phase3');if(!rows.length)label(element('p',''),'empty');
- for(const row of rows){const p=element('p',date(row.date)+' · '+mark(row));p.className='record'}
+ if(!rows.length)label(element('p',''),'empty');
+ for(const row of rows){
+   const box=element('article','');box.className='record';element('strong',date(row.date),box);
+   if(row.clockIn||row.clockOut)pairs(clockFields(row),box);
+   if(row.mark!=null||row.label||row.leaveType)element('p',tr('manualMark')+' · '+mark(row),box);
+ }
 }
 function leavePage(data){
  label(element('h2',''),'requestLeave');balances(data);template('#request');
@@ -118,11 +127,13 @@ async function openPage(name){
    if(err.status===401){localStorage.removeItem(key);login(err.message)}else retry(err,()=>openPage(name))}
 }
 $('#home').onclick=()=>openPage('dashboard');$('#out').onclick=$('#switch').onclick=logout;
-window.addEventListener('storage',e=>{if(e.key===key||e.key===null)restore()});
+window.addEventListener('storage',e=>{if(e.key===key||e.key===null){clearReceipt();restore()}});
 window.addEventListener('pagehide',clear);
 window.addEventListener('pageshow',restore);
 document.addEventListener('visibilitychange',()=>{
  document.body.classList.toggle('private-hidden',document.hidden);
+ if(document.hidden&&capture){resetView('captureInterrupted');return;}
+ if(!document.hidden&&page==='captureInterrupted'){openPage('dashboard');return;}
  if(!document.hidden&&employee){
    const epoch=generation,token=saved();document.body.classList.add('private-hidden');
    call('me',token).then(data=>{if(epoch===generation&&saved()===token&&data.id!==employee?.id)restore()})
