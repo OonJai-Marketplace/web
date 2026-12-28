@@ -66,7 +66,8 @@ function dashboard(data){
  const receipt=readReceipt(data.id);
  if(receipt)action('checkSubmission',()=>recoverClock(receipt),buttons);
  const status=data.clock?.status;
- action('clockIn',()=>clockStart('clock-in'),buttons).disabled=!!receipt||!['Not yet clocked in','Incomplete attendance'].includes(status);
+ action('clockIn',locationClockIn,buttons).disabled=!!receipt||!['Not yet clocked in','Incomplete attendance'].includes(status);
+ const correction=element('button',attendanceText('Request clock-in correction','ຂໍແກ້ໄຂເວລາເຂົ້າວຽກ'),buttons);correction.onclick=missedClockRequest;
  action('clockOut',()=>clockStart('clock-out'),buttons).disabled=!!receipt||status!=='Currently clocked in';
  for(const [k,op] of [['requestLeave','leave'],['attendance','attendance'],['leaveHistory','leaveHistory']])action(k,()=>openPage(op),buttons);
  if(data.attendance)element('p',tr('manualMark')+' · '+mark(data.attendance));

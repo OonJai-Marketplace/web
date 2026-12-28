@@ -201,3 +201,44 @@ async function showClockReceipt(result,submission){
  pairs([['date',date(result.date)],...clockFields(result).filter(([k])=>result.clockOut||!['clockOut','duration'].includes(k))],box);
  label(element('p','',box),'evidenceSaved');
 }
+
+const attendanceText=(en,lo)=>language==='lo'?lo:en;
+async function locationClockIn(){
+ if(!employee||saved()!==sessionToken)return restore();
+ resetView('location');
+ const c=capture={type:'clock-in',epoch:generation,token:saved(),watch:null};
+ notice.textContent=tr('gpsSearching');
+ const receiptKey='oonjai.hr.location.'+employee.id;
+ try{
+  const gps=await clockLocation(c);
+  if(!activeClock(c))return;
+  const submission=sessionStorage.getItem(receiptKey)||crypto.randomUUID();
+  sessionStorage.setItem(receiptKey,submission);
+  notice.textContent=tr('sending');
+  const result=await call('locationClock',c.token,{data:{kind:'clock-in',submission,...gps}});
+  if(!activeClock(c))return;
+  sessionStorage.removeItem(receiptKey);
+  const token=c.token;
+  await openPage('dashboard');
+  if(saved()===token&&page==='dashboard')notice.textContent=result.status==='approved'?tr('clockedIn'):attendanceText('Outside the 500 m radius · Pending approval','ຢູ່ນອກລັດສະໝີ 500 ແມັດ · ລໍຖ້າອະນຸມັດ');
+ }catch(err){
+  if(!activeClock(c))return;
+  if(err.status===409)sessionStorage.removeItem(receiptKey);
+  notice.textContent=failure(err);action('retry',locationClockIn);action('dashboard',()=>openPage('dashboard'));
+ }
+}
+function missedClockRequest(){
+ resetView('correction');const epoch=generation,token=saved(),id=crypto.randomUUID();
+ element('h2',attendanceText('Request a clock-in correction','ຂໍແກ້ໄຂເວລາເຂົ້າວຽກ'));
+ const form=element('form',''),labelTime=element('label',attendanceText('Actual arrival (Laos time)','ເວລາມາຮອດ (ເວລາລາວ)'),form);
+ const when=element('input','',labelTime);when.type='datetime-local';when.required=true;
+ const reason=element('textarea','',element('label',attendanceText('Reason','ເຫດຜົນ'),form));reason.required=true;reason.maxLength=500;
+ const submit=element('button',attendanceText('Submit for approval','ສົ່ງເພື່ອຂໍອະນຸມັດ'),form);submit.type='submit';
+ action('cancel',()=>openPage('dashboard'));
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;
+  try{await call('locationClock',token,{data:{kind:'correction',submission:id,requested:when.value+':00+07:00',reason:reason.value.trim()}});
+   if(epoch!==generation||saved()!==token)return;
+   await openPage('dashboard');if(saved()===token&&page==='dashboard')notice.textContent=attendanceText('Correction pending approval','ລໍຖ້າອະນຸມັດການແກ້ໄຂ');
+  }catch(err){if(epoch===generation){submit.disabled=false;notice.textContent=failure(err)}}
+ };
+}
