@@ -204,18 +204,23 @@ async function showClockReceipt(result,submission){
 
 const attendanceText=(en,lo)=>language==='lo'?lo:en;
 async function locationClockIn(){
+ const tappedAt=new Date().toISOString();
  if(!employee||saved()!==sessionToken)return restore();
  resetView('location');
  const c=capture={type:'clock-in',epoch:generation,token:saved(),watch:null};
  notice.textContent=tr('gpsSearching');
  const receiptKey='oonjai.hr.location.'+employee.id;
  try{
-  const gps=await clockLocation(c);
-  if(!activeClock(c))return;
-  const submission=sessionStorage.getItem(receiptKey)||crypto.randomUUID();
-  sessionStorage.setItem(receiptKey,submission);
+  const previous=sessionStorage.getItem(receiptKey);
+  let attempt=previous?.startsWith('{')?JSON.parse(previous):null;
+  if(!attempt){
+   const gps=await clockLocation(c);
+   if(!activeClock(c))return;
+   attempt={kind:'clock-in',submission:previous||crypto.randomUUID(),tappedAt,...gps};
+   sessionStorage.setItem(receiptKey,JSON.stringify(attempt));
+  }
   notice.textContent=tr('sending');
-  const result=await call('locationClock',c.token,{data:{kind:'clock-in',submission,...gps}});
+  const result=await call('locationClock',c.token,{data:attempt});
   if(!activeClock(c))return;
   sessionStorage.removeItem(receiptKey);
   const token=c.token;
