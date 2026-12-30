@@ -105,3 +105,10 @@ html:has(.hr-portal){background:#fffcf4}
  .hr-portal .sheet{padding:16px 12px}
  .hr-topbar-content,.hr-brand{padding-left:12px;padding-right:12px}
 }
+
+.hr-portal .hr-bank-section{border:1px solid #c4d6cc;border-radius:8px;padding:12px;min-width:0}
+.hr-bank-list{display:grid;gap:14px;margin-bottom:12px}
+.hr-bank-account{border:1px solid #c4d6cc;border-radius:7px;padding:14px;background:#fffdf8;min-width:0}
+.hr-bank-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.hr-bank-heading h3{margin:0}
+.hr-bank-qr{display:block;max-width:min(100%,240px);height:auto;margin:8px 0}
