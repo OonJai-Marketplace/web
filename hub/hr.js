@@ -4,6 +4,7 @@ const key='oonjai.hr.session.v2';
 const $=s=>document.querySelector(s), view=$('#view'), notice=$('#notice');
 let sessionToken='',expiryTimer;
 let generation=0, employee=null, page='', month='', requestKey='', pending=false;
+const enteredWithPreviousPage=history.length>1||!!document.referrer;
 const routes=new Set(['dashboard','attendance','leaveHistory','leave','profile']);
 let navigationSession='', navigationId=0, navigationDepth=0, activeNavigationState=null;
 const navigationViews=new Map();
@@ -40,8 +41,10 @@ function goBack(){
  if(pending||capture?.sent)return;
  if(navigationDepth>0){rememberView();history.back();return;}
  if(page!=='dashboard'&&page!=='login'&&employee){openPage('dashboard');return;}
- // Only the first HR screen can leave the portal.
- location.assign('./');
+ // At the first HR screen, return to the page that opened the portal.
+ // Direct entry has no previous screen, so provide the Hub as a fallback.
+ if(window.navigation?.canGoBack??enteredWithPreviousPage)history.back();
+ else location.assign('./');
 }
 window.addEventListener('popstate',e=>{
  const state=e.state;
