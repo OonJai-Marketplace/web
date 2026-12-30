@@ -59,7 +59,10 @@ function dashboard(data){
  employee=data;sessionToken=saved();clearTimeout(expiryTimer);
  const remaining=Date.parse(data.expiresAt)-Date.parse(data.serverNow);
  if(remaining>0&&remaining<2147483500)expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},remaining+100);
- $('#account').hidden=false;element('h2',data.name);
+ $('#account').hidden=false;profileHeader(data);
+ element('h2',data.profileName||data.name);
+ const profileButton=element('button',profileText('profile'));profileButton.type='button';profileButton.onclick=()=>openPage('profile');profileButton.dataset.profileLabel='profile';
+ if(!data.profileComplete){const prompt=element('p',profileText('pleaseComplete'));prompt.dataset.profileLabel='pleaseComplete';}
  pairs([['code',data.code],['position',data.position],['today',date(data.today)],['attendanceStatus',clockStatus(data.clock)]]);
  if(data.clock?.incompleteDate)element('p',tr('incomplete')+' · '+date(data.clock.incompleteDate));
  const buttons=element('div','');buttons.className='hr-actions';
@@ -123,7 +126,7 @@ async function openPage(name){
  try{
    const data=await call(name,token,name==='attendance'?{data:{month:month+'-01'}}:{});
    if(epoch!==generation||saved()!==token)return;
-   notice.textContent='';({dashboard,leave:leavePage,leaveHistory:historyPage,attendance:attendancePage})[name](data);
+   notice.textContent='';({dashboard,leave:leavePage,leaveHistory:historyPage,attendance:attendancePage,profile:profilePage})[name](data);
  }catch(err){if(epoch!==generation||saved()!==token)return;
    if(err.status===401){localStorage.removeItem(key);login(err.message)}else retry(err,()=>openPage(name))}
 }
