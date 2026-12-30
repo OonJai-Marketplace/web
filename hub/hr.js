@@ -4,6 +4,73 @@ const key='oonjai.hr.session.v2';
 const $=s=>document.querySelector(s), view=$('#view'), notice=$('#notice');
 let sessionToken='',expiryTimer;
 let generation=0, employee=null, page='', month='', requestKey='', pending=false;
+const routes=new Set(['dashboard','attendance','leaveHistory','leave','profile']);
+let navigationSession='', navigationId=0, navigationDepth=0, activeNavigationState=null;
+const navigationViews=new Map();
+function resetNavigation(){
+ navigationSession=crypto.randomUUID();navigationId=0;navigationDepth=0;navigationViews.clear();
+ activeNavigationState={hr:navigationSession,id:0,depth:0,route:'dashboard'};
+ history.replaceState(activeNavigationState,'');
+}
+function rememberView(){
+ const state=activeNavigationState;
+ if(!routes.has(page)||state?.hr!==navigationSession)return;
+ const form=view.querySelector('form');
+ const fields=page==='leave'&&!pending&&form?[...form.elements].filter(f=>f.name&&!f.readOnly).map(f=>[f.name,f.value]):null;
+ navigationViews.set(state.id,{month,scroll:window.scrollY,details:[...view.querySelectorAll('details')].map(d=>d.open),
+   fields,requestKey:fields?requestKey:null,profile:page==='profile'&&!pending?form?.hrSnapshot?.():null});
+}
+function trackView(name,mode){
+ if(mode==='pop'){activeNavigationState=history.state;return;}
+ if(!navigationSession)resetNavigation();
+ const current=history.state;
+ if(current?.hr!==navigationSession)resetNavigation();
+ const route=routes.has(name)?name:'dashboard';
+ if(!page||page==='login'||name===page||(name==='dashboard'&&mode!=='push')||!routes.has(page)){
+   if(name==='dashboard'&&page!=='dashboard')navigationViews.delete(history.state.id);
+   history.replaceState({hr:navigationSession,id:history.state.id,depth:navigationDepth,route},'');
+ }else{
+   rememberView();
+   navigationDepth++;
+   history.pushState({hr:navigationSession,id:++navigationId,depth:navigationDepth,route},'');
+ }
+ activeNavigationState=history.state;
+}
+function goBack(){
+ if(pending||capture?.sent)return;
+ if(navigationDepth>0){rememberView();history.back();return;}
+ if(page!=='dashboard'&&page!=='login'&&employee){openPage('dashboard');return;}
+ // Only the first HR screen can leave the portal.
+ location.assign('./');
+}
+window.addEventListener('popstate',e=>{
+ const state=e.state;
+ if(!saved()||saved().startsWith('retired:'))return login();
+ if(!employee||state?.hr!==navigationSession){resetNavigation();return openPage('dashboard','pop');}
+ rememberView();navigationDepth=state.depth;
+ const previous=navigationViews.get(state.id);
+ if(previous?.month)month=previous.month;
+ openPage(routes.has(state.route)?state.route:'dashboard','pop',previous);
+});
+function updateNavigation(){
+ const signed=!!employee;
+ document.body.classList.toggle('hr-signed',signed);
+ $('#sidebar').hidden=!signed;
+ $('#account').hidden=!signed;
+ for(const button of document.querySelectorAll('[data-route]')){
+   const active=button.dataset.route===page;
+   button.classList.toggle('active',active);
+   if(active)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+ }
+}
+function updateBackLabel(){
+ $('#back-label').textContent=language==='lo'?'ກັບຄືນ':'Back';
+ const correction=view.querySelector('[data-correction-label]');
+ if(correction)correction.textContent=attendanceText('Request clock-in correction','ຂໍແກ້ໄຂເວລາເຂົ້າວຽກ');
+ const status=view.querySelector('[data-clock-status]');
+ if(status&&employee)status.textContent=clockStatus(employee.clock);
+}
+window.addEventListener('translated',updateBackLabel);
 function element(tag,text,parent=view){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 function label(node,k){node.dataset.t=k;node.textContent=tr(k);return node}
 function action(k,fn,parent=view){const b=label(element('button','',parent),k);b.type='button';b.onclick=fn;return b}
@@ -11,9 +78,9 @@ function template(id){view.append($(id).content.cloneNode(true));translate()}
 function saved(){return localStorage.getItem(key)||''}
 function clear(){
  stopClock();clearTimeout(expiryTimer);sessionToken='';generation++;view.querySelectorAll('form').forEach(f=>f.reset());view.replaceChildren();notice.replaceChildren();
- employee=null;pending=false;requestKey='';month='';page='';$('#account').hidden=$('#home').hidden=true;
+ employee=null;pending=false;requestKey='';month='';page='';resetNavigation();updateNavigation();
 }
-function resetView(name){stopClock();generation++;view.replaceChildren();notice.replaceChildren();page=name;$('#account').hidden=!saved()||saved().startsWith('retired:');$('#home').hidden=!employee||name==='dashboard'}
+function resetView(name,mode){trackView(name,mode);stopClock();generation++;view.replaceChildren();notice.replaceChildren();page=name;view.dataset.page=name;updateNavigation();}
 async function call(op,token,params={}){
  const response=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',
    headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify({action:op,...params})});
@@ -24,7 +91,7 @@ async function call(op,token,params={}){
 function failure(e){return e instanceof TypeError?'Connection failed. Check your internet connection and retry.':e.message}
 function retry(e,fn){notice.textContent=failure(e)+' ';action('retry',fn,notice)}
 function login(message=''){
- clearReceipt();clear();page='login';template('#login');notice.textContent=message;
+ clearReceipt();clear();page='login';view.dataset.page=page;template('#login');notice.textContent=message;
  const form=view.querySelector('form'),f=form.elements;
  form.querySelector('[data-show]').onclick=e=>{const reveal=f.password.type==='password';f.password.type=reveal?'text':'password';label(e.currentTarget,reveal?'hide':'show')};
  form.onsubmit=async e=>{
@@ -59,21 +126,33 @@ function dashboard(data){
  employee=data;sessionToken=saved();clearTimeout(expiryTimer);
  const remaining=Date.parse(data.expiresAt)-Date.parse(data.serverNow);
  if(remaining>0&&remaining<2147483500)expiryTimer=setTimeout(()=>{if(saved()===sessionToken)restore()},remaining+100);
- $('#account').hidden=false;profileHeader(data);
- element('h2',data.profileName||data.name);
- const profileButton=element('button',profileText('profile'));profileButton.type='button';profileButton.onclick=()=>openPage('profile');profileButton.dataset.profileLabel='profile';
- if(!data.profileComplete){const prompt=element('p',profileText('pleaseComplete'));prompt.dataset.profileLabel='pleaseComplete';}
- pairs([['code',data.code],['position',data.position],['today',date(data.today)],['attendanceStatus',clockStatus(data.clock)]]);
- if(data.clock?.incompleteDate)element('p',tr('incomplete')+' · '+date(data.clock.incompleteDate));
- const buttons=element('div','');buttons.className='hr-actions';
+ updateNavigation();
+ const dashboard=element('div','');dashboard.className='hr-dashboard';
+ const identity=element('section','',dashboard);identity.className='hr-identity';
+ const avatar=element('div','',identity);avatar.className='hr-avatar';
+ if(profileImage(data.profilePhoto)){const photo=element('img','',avatar);photo.src=data.profilePhoto;photo.alt=profileText('photo');}
+ else avatar.textContent=(data.profileName||data.name||'').trim().split(/\s+/).slice(-2).map(n=>n[0]?.toUpperCase()).join('');
+ const info=element('div','',identity);info.className='hr-identity-info';
+ element('h2',data.profileName||data.name,info);
+ pairs([['position',data.position],['code',data.code]],info);
+ const profileButton=profileLabel(element('button','',identity),'profile');profileButton.type='button';profileButton.className='hr-profile-link';profileButton.onclick=()=>openPage('profile');
+ if(!data.profileComplete){const prompt=profileLabel(element('p','',identity),'pleaseComplete');prompt.className='hr-profile-prompt';}
+ const today=element('section','',dashboard);today.className='hr-today';
+ const overview=element('div','',today);overview.className='hr-today-overview';
+ const dateBox=element('div','',overview);label(element('h2','',dateBox),'today');element('p',date(data.today),dateBox).className='hr-date';
+ const state=element('div','',overview);state.className='hr-status';label(element('span','',state),'attendanceStatus');element('strong',clockStatus(data.clock),state).dataset.clockStatus='';
+ if(data.clock?.incompleteDate)element('p',tr('incomplete')+' · '+date(data.clock.incompleteDate),today);
+ const buttons=element('div','',today);buttons.className='hr-actions hr-clock-actions';
  const receipt=readReceipt(data.id);
- if(receipt)action('checkSubmission',()=>recoverClock(receipt),buttons);
+ if(receipt)action('checkSubmission',()=>recoverClock(receipt),buttons).classList.add('hr-receipt');
  const status=data.clock?.status;
- action('clockIn',locationClockIn,buttons).disabled=!!receipt||!['Not yet clocked in','Incomplete attendance'].includes(status);
- const correction=element('button',attendanceText('Request clock-in correction','ຂໍແກ້ໄຂເວລາເຂົ້າວຽກ'),buttons);correction.onclick=missedClockRequest;
+ const clockIn=action('clockIn',locationClockIn,buttons);clockIn.classList.add('hr-clock-primary');clockIn.disabled=!!receipt||!['Not yet clocked in','Incomplete attendance'].includes(status);
  action('clockOut',()=>clockStart('clock-out'),buttons).disabled=!!receipt||status!=='Currently clocked in';
- for(const [k,op] of [['requestLeave','leave'],['attendance','attendance'],['leaveHistory','leaveHistory']])action(k,()=>openPage(op),buttons);
- if(data.attendance)element('p',tr('manualMark')+' · '+mark(data.attendance));
+ const correction=element('button',attendanceText('Request clock-in correction','ຂໍແກ້ໄຂເວລາເຂົ້າວຽກ'),buttons);correction.type='button';correction.dataset.correctionLabel='';correction.onclick=missedClockRequest;
+ action('requestLeave',()=>openPage('leave'),buttons);
+ if(data.attendance)element('p',tr('manualMark')+' · '+mark(data.attendance),today);
+ const mobile=element('nav','',dashboard);mobile.className='hr-mobile-links';
+ action('attendance',()=>openPage('attendance'),mobile);action('leaveHistory',()=>openPage('leaveHistory'),mobile);
 }
 function balances(data){
  const box=element('details','');box.open=true;label(element('summary','',box),'balances');
@@ -119,18 +198,31 @@ function leavePage(data){
    finally{if(epoch===generation){pending=false;Array.from(f).forEach(el=>el.disabled=false)}}
  };
 }
-async function openPage(name){
+async function openPage(name,mode,previous){
  if(!saved()||saved().startsWith('retired:')||(employee&&sessionToken!==saved()))return restore();
- resetView(name);pending=false;notice.textContent=tr('loading');const epoch=generation,token=saved();
+ resetView(name,mode);pending=false;notice.textContent=tr('loading');const epoch=generation,token=saved();
  if(name==='attendance'&&!month)month=employee.today.slice(0,7);
  try{
    const data=await call(name,token,name==='attendance'?{data:{month:month+'-01'}}:{});
    if(epoch!==generation||saved()!==token)return;
    notice.textContent='';({dashboard,leave:leavePage,leaveHistory:historyPage,attendance:attendancePage,profile:profilePage})[name](data);
+   if(previous){
+     const form=view.querySelector('form');
+     if(name==='leave'&&previous.fields&&form){
+       for(const [field,value] of previous.fields){const input=form.elements.namedItem(field);if(input)input.value=value;}
+       form.oninput();
+       requestKey=previous.requestKey||requestKey;
+     }
+     if(name==='profile'&&previous.profile)form?.hrRestore?.(previous.profile);
+     view.querySelectorAll('details').forEach((d,i)=>{if(previous.details[i]!==undefined)d.open=previous.details[i]});
+     window.scrollTo(0,previous.scroll);
+   }else window.scrollTo(0,0);
  }catch(err){if(epoch!==generation||saved()!==token)return;
    if(err.status===401){localStorage.removeItem(key);login(err.message)}else retry(err,()=>openPage(name))}
 }
-$('#home').onclick=()=>openPage('dashboard');$('#out').onclick=$('#switch').onclick=logout;
+$('#back').onclick=goBack;$('#out').onclick=$('#switch').onclick=logout;
+document.querySelectorAll('[data-route]').forEach(b=>b.onclick=()=>{if(!pending&&b.dataset.route!==page)openPage(b.dataset.route,'push')});
+updateBackLabel();
 window.addEventListener('storage',e=>{if(e.key===key||e.key===null){clearReceipt();restore()}});
 window.addEventListener('pagehide',clear);
 window.addEventListener('pageshow',restore);

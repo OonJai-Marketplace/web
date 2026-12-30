@@ -240,10 +240,10 @@ function missedClockRequest(){
  const reason=element('textarea','',element('label',attendanceText('Reason','ເຫດຜົນ'),form));reason.required=true;reason.maxLength=500;
  const submit=element('button',attendanceText('Submit for approval','ສົ່ງເພື່ອຂໍອະນຸມັດ'),form);submit.type='submit';
  action('cancel',()=>openPage('dashboard'));
- form.onsubmit=async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;
+ form.onsubmit=async e=>{e.preventDefault();if(submit.disabled||pending)return;submit.disabled=true;pending=true;
   try{await call('locationClock',token,{data:{kind:'correction',submission:id,requested:when.value+':00+07:00',reason:reason.value.trim()}});
    if(epoch!==generation||saved()!==token)return;
    await openPage('dashboard');if(saved()===token&&page==='dashboard')notice.textContent=attendanceText('Correction pending approval','ລໍຖ້າອະນຸມັດການແກ້ໄຂ');
-  }catch(err){if(epoch===generation){submit.disabled=false;notice.textContent=failure(err)}}
+  }catch(err){if(epoch===generation){submit.disabled=false;notice.textContent=failure(err)}}finally{if(epoch===generation)pending=false}
  };
 }

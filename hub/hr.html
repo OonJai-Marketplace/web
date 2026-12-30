@@ -1,12 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>Employee HR Portal · Oon Jai</title>
-<link rel="icon" href="hub-192.png"><link rel="stylesheet" href="gateway.css?v=leave459"><link rel="stylesheet" href="hr.css?v=3">
-<script defer src="lang.js?v=hr3"></script><script defer src="hr-clock.js?v=5"></script><script defer src="hr-profile.js?v=2"></script><script defer src="hr.js?v=5"></script></head>
-<body><header><strong>Oon Jai</strong><div class="tools"><button id="lang" type="button"></button></div></header>
-<main class="sheet"><div class="nav"><a href="./" data-t="back"></a><button id="home" hidden data-t="dashboard"></button></div>
-<h1 data-t="portal"></h1><p id="notice" role="status" aria-live="polite"></p><section id="view"></section>
-<nav id="account" hidden><button id="switch" data-t="switchAccount"></button><button id="out" data-t="signOut"></button></nav></main>
+<link rel="icon" href="hub-192.png"><link rel="stylesheet" href="gateway.css?v=leave459"><link rel="stylesheet" href="hr.css?v=7">
+<script defer src="lang.js?v=hr3"></script><script defer src="hr-clock.js?v=6"></script><script defer src="hr-profile.js?v=3"></script><script defer src="hr.js?v=6"></script></head>
+<body class="hr-portal"><header class="hr-topbar"><strong class="hr-brand">Oon Jai</strong><div class="hr-topbar-content"><h1 data-t="portal"></h1><div class="tools"><button id="lang" type="button"></button><button id="back" type="button" class="hr-back"><span aria-hidden="true">←</span> <span id="back-label">Back</span></button></div></div></header>
+<div class="hr-shell">
+<aside class="hr-sidebar" id="sidebar" hidden>
+<nav class="hr-menu" aria-label="Employee HR"><button type="button" data-route="dashboard" data-t="dashboard"></button><button type="button" data-route="attendance" data-t="attendance"></button><button type="button" data-route="leaveHistory" data-t="leaveHistory"></button></nav>
+<nav id="account" hidden><button type="button" id="switch" data-t="switchAccount"></button><button type="button" id="out" data-t="signOut"></button></nav>
+</aside>
+<main class="sheet"><p id="notice" role="status" aria-live="polite"></p><section id="view"></section></main>
+</div>
 <template id="login"><form autocomplete="off"><label><span data-t="email"></span><input name="email" type="email" autocapitalize="none" required></label>
 <label><span data-t="password"></span><input name="password" type="password" required maxlength="256" autocomplete="off"></label>
 <button type="button" data-show data-t="show"></button><p data-t="forgot"></p><button class="primary" data-t="signIn"></button></form></template>
